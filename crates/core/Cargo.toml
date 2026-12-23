@@ -1,0 +1,10 @@
+[package]
+name = "mitos-core"
+version = "0.1.0"
+edition = "2021"
+description = "The Mitos simulation engine: event-driven, recorded, explainable."
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
