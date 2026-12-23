@@ -23,13 +23,15 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - uses: swatinem/rust-cache@v2
 
       - run: npm ci
-      - name: Type-check the front end
-        run: npx tsc --noEmit
-      - name: Build the front end
-        run: npx vite build
-      - name: Tests
+      - name: Build the engine and the front end
+        run: npm run build
+      - name: Front end tests
+        run: npm test
+      - name: Engine and backend tests
         run: cargo test --workspace
