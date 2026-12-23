@@ -1896,6 +1896,13 @@ name = "mitos-core"
 version = "0.1.0"
 
 [[package]]
+name = "mitos-wasm"
+version = "0.1.0"
+dependencies = [
+ "mitos-core",
+]
+
+[[package]]
 name = "muda"
 version = "0.22.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

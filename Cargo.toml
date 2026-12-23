@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "src-tauri"]
+members = ["crates/core", "crates/wasm", "src-tauri"]
+# the page's engine is built for WebAssembly on its own: npm run engine
+default-members = ["crates/core", "src-tauri"]
 
 [profile.release]
 # Small binaries: the app should stay light.

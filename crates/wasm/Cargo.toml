@@ -1,0 +1,11 @@
+[package]
+name = "mitos-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "The Mitos engine for the page, as WebAssembly."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mitos-core = { path = "../core" }
