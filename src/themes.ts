@@ -8,6 +8,14 @@ export interface Theme {
   name: string;
   base: "dark" | "light";
   colors: ThemeColors;
+  /** What the wires show. Left out, it is worked out from `colors`. */
+  signals?: SignalColors;
+}
+
+export interface SignalColors {
+  one: string; zero: string; unknown: string; floating: string; bus: string;
+  /** The thread that answers "why". */
+  why: string;
 }
 
 export interface ThemeColors {
@@ -25,19 +33,21 @@ export const COLOR_GROUPS: { title: string; keys: [keyof ThemeColors, string][] 
   { title: "Syntax", keys: [["synCmd", "Commands"], ["synKw", "Keywords"], ["synStr", "Strings"], ["synNum", "Numbers"], ["synCmt", "Comments"], ["synType", "Types and buses"], ["synMath", "Floating (Z)"], ["synMeta", "Brackets"]] },
 ];
 
-const t = (id: string, name: string, base: Theme["base"], colors: ThemeColors): Theme => ({ id, name, base, colors });
+const t = (id: string, name: string, base: Theme["base"], colors: ThemeColors, signals?: SignalColors): Theme => ({ id, name, base, colors, signals });
 
 export const BUILT_IN: Theme[] = [
+  // Solder mask and lamp light: petrol surfaces, a lit wire in lamp yellow, and red kept for the
+  // thread alone, so an answer to "why" stands out from everything else on the sheet.
   t("mitos-dark", "Mitos Dark", "dark", {
-    desk: "#0b0b0a", bg: "#111110", panel: "#171716", surface: "#1c1c1a", raised: "#242422", border: "#2b2a28", borderHi: "#3d3b38",
-    fg: "#e8e6e3", fgDim: "#c4c2be", muted: "#a3a09b", faint: "#807d78", accent: "#d4a556", err: "#e0706b", ok: "#8fbf6f",
-    synKw: "#fb4934", synCmd: "#fe8019", synStr: "#b8bb26", synNum: "#d3869b", synCmt: "#928374", synType: "#fabd2f", synMath: "#83a598", synMeta: "#8ec07c",
-  }),
+    desk: "#081a1e", bg: "#0d2328", panel: "#122c32", surface: "#17353b", raised: "#1d4048", border: "#22464e", borderHi: "#36626c",
+    fg: "#e4efec", fgDim: "#bfd2cf", muted: "#94afaf", faint: "#7b9899", accent: "#f0c95b", err: "#ff9f6b", ok: "#7fd1a8",
+    synKw: "#7aa5ff", synCmd: "#f0c95b", synStr: "#7fd1a8", synNum: "#d98be8", synCmt: "#7b9899", synType: "#8fd6c0", synMath: "#7aa5ff", synMeta: "#bfd2cf",
+  }, { one: "#f0c95b", zero: "#4a7f88", unknown: "#d98be8", floating: "#7aa5ff", bus: "#8fd6c0", why: "#ff5a4a" }),
   t("mitos-light", "Mitos Light", "light", {
-    desk: "#dcdad5", bg: "#fbfaf8", panel: "#f1efec", surface: "#f6f5f2", raised: "#ffffff", border: "#dddad5", borderHi: "#c5c2bc",
-    fg: "#1e1d1b", fgDim: "#3b3936", muted: "#5e5b57", faint: "#74716c", accent: "#8f6215", err: "#b3382f", ok: "#4d7a2c",
-    synKw: "#9d0006", synCmd: "#af3a03", synStr: "#79740e", synNum: "#8f3f71", synCmt: "#7c6f64", synType: "#b57614", synMath: "#076678", synMeta: "#427b58",
-  }),
+    desk: "#cfdcd9", bg: "#f1f6f4", panel: "#e2ebe9", surface: "#e9f1ef", raised: "#ffffff", border: "#c8d7d4", borderHi: "#a0b8b5",
+    fg: "#0f2b31", fgDim: "#2c4a50", muted: "#48666b", faint: "#5b7779", accent: "#0f6472", err: "#a9430c", ok: "#1f7a55",
+    synKw: "#2f5fd0", synCmd: "#0f6472", synStr: "#1f7a55", synNum: "#9a3db0", synCmt: "#5b7779", synType: "#1c7f69", synMath: "#2f5fd0", synMeta: "#2c4a50",
+  }, { one: "#b27c00", zero: "#8fb0b2", unknown: "#9a3db0", floating: "#2f5fd0", bus: "#1c7f69", why: "#d3261c" }),
   t("gruvbox-dark", "Gruvbox Dark", "dark", {
     desk: "#1d2021", bg: "#282828", panel: "#232323", surface: "#2c2b2a", raised: "#3c3836", border: "#3c3836", borderHi: "#504945",
     fg: "#ebdbb2", fgDim: "#d5c4a1", muted: "#bdae93", faint: "#928374", accent: "#d79921", err: "#fb4934", ok: "#b8bb26",
@@ -122,6 +132,9 @@ export function mix(a: string, b: string, t: number): string {
 export function themeVariables(theme: Theme, accent?: string | null): Record<string, string> {
   const c = { ...theme.colors, ...(accent && parseHex(accent) ? { accent } : {}) };
   const dark = theme.base === "dark";
+  // without signal colours of its own: a 1 in the success colour, a 0 the same colour sunk into
+  // the sheet, so the two read as one signal; the thread in the accent, apart from every value
+  const sig = theme.signals ?? { one: c.ok, zero: mix(c.ok, c.bg, dark ? 0.55 : 0.5), unknown: c.err, floating: c.synMath, bus: c.synType, why: c.accent };
   // a hover wash is the text colour, faint; the accent's tints likewise
   const accentHi = dark ? mix(c.accent, "#ffffff", 0.18) : mix(c.accent, "#000000", 0.15);
   const onAccent = contrast(c.accent, "#ffffff") >= contrast(c.accent, "#111111") ? "#ffffff" : "#1b1407";
@@ -135,12 +148,9 @@ export function themeVariables(theme: Theme, accent?: string | null): Record<str
     "--err": c.err, "--err-dim": rgba(c.err, dark ? 0.12 : 0.1), "--ok": c.ok,
     "--syn-kw": c.synKw, "--syn-cmd": c.synCmd, "--syn-str": c.synStr, "--syn-num": c.synNum,
     "--syn-cmt": c.synCmt, "--syn-type": c.synType, "--syn-math": c.synMath, "--syn-meta": c.synMeta,
-    // the circuit: a 1 in the theme's success colour, a 0 the same colour sunk into the sheet,
-    // so the two read as one signal; the "why" thread in the accent, apart from every value
-    "--sig-1": c.ok, "--sig-0": mix(c.ok, c.bg, dark ? 0.55 : 0.5),
-    "--sig-x": c.err, "--sig-z": c.synMath, "--sig-bus": c.synType,
+    "--sig-1": sig.one, "--sig-0": sig.zero, "--sig-x": sig.unknown, "--sig-z": sig.floating, "--sig-bus": sig.bus,
     "--wire": c.faint, "--part": c.fgDim, "--part-fill": c.surface,
-    "--why": c.accent, "--why-glow": rgba(c.accent, dark ? 0.32 : 0.28),
+    "--why": sig.why,
     "--grid-dot": rgba(c.fg, dark ? 0.13 : 0.17), "--grid-major": rgba(c.fg, dark ? 0.26 : 0.32),
   };
 }
