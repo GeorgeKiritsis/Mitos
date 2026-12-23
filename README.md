@@ -4,7 +4,7 @@ A digital logic simulator that remembers. Build a circuit, run it, then drag bac
 
 The name is the *mítos* (μίτος), the thread Ariadne gave Theseus to find his way back out of the labyrinth.
 
-<img src="docs/welcome.png" alt="The Mitos welcome screen: a small circuit where a gold thread traces the output back through an OR and an AND gate to inputs A and B, passing over input C" width="100%">
+<img src="docs/welcome.png" alt="The Mitos welcome screen: a labyrinth around a room with recent projects, and a red thread that runs from the pointer back to the room" width="100%">
 
 ## Why another simulator
 
@@ -17,13 +17,13 @@ It should stay light (a single small app, no Java) and run on macOS, Windows and
 
 ## Status
 
-Early. Version 0.1 is the app's frame: projects, the sheet, the parts library, menus, the command palette and themes. Next:
+Early: you can open projects and look around, but not build a circuit yet. The engine works and is tested, and the editor that will use it is next.
 
 1. ~~The app's frame~~
-2. The engine: an event-driven simulator in Rust with four-valued logic (0, 1, X, Z), recording every change
+2. ~~The engine: an event-driven simulator in Rust with four-valued logic (0, 1, X, Z), recording every change~~
 3. The editor: placing parts, drawing wires, live simulation, saving
-4. Time travel: the timeline, scrubbing, waveforms
-5. Why: the cause chain, highlighted on the sheet and listed step by step
+4. Time travel: the timeline, scrubbing, waveforms (the engine can already rewind)
+5. Why: the cause chain, highlighted on the sheet and listed step by step (the engine can already answer)
 6. Depth: subcircuits, flip-flops, RAM and ROM, buses, importing Logisim `.circ` files
 7. Extras: truth tables, Verilog export, CircuiTikZ export for LaTeX
 
@@ -36,6 +36,7 @@ npm install
 npm run tauri dev            # the app, reloading as you edit
 npm run tauri build          # an installer for this system (-- --bundles app for just Mitos.app)
 cargo test --workspace       # engine and backend tests
+cargo run --release -p mitos-core --example bench   # how fast the engine runs
 ```
 
 `npm run dev` alone serves the page in a browser, without file access, which is enough for working on the look.
@@ -44,11 +45,15 @@ cargo test --workspace       # engine and backend tests
 
 - `crates/core`: the simulation engine. Plain Rust with no dependencies, so it can be built for WebAssembly and run in the page, and tested natively.
 - `src-tauri`: the desktop app's backend. It only reads and writes files inside the open project folder.
-- `src`: the interface, in TypeScript with no framework, built with Vite. `main.ts` registers the commands and wires everything up. `core.ts` holds shared state. Each feature is one module: `canvas.ts` the sheet, `sidebar.ts` the panels, `timeline.ts` the bottom panel, `project.ts` files and projects, `circuit.ts` the file format, `themes.ts` and `appearance.ts` the look.
+- `src`: the interface, in TypeScript with no framework, built with Vite. `main.ts` registers the commands and wires everything up. `core.ts` holds shared state. Each feature is one module: `canvas.ts` the sheet, `sidebar.ts` the panels, `timeline.ts` the bottom panel, `project.ts` files and projects, `circuit.ts` the file format, `labyrinth.ts` and `welcome.ts` the welcome screen, `themes.ts` and `appearance.ts` the look.
 
 A project is a folder. Each circuit is a `.mitos` file: JSON with sorted keys and stable ids, so changes read as small diffs in git.
 
-The interface follows [Scribe](https://github.com/GeorgeKiritsis/Scribe): the same themes, menus, command palette and layout.
+The menus, command palette and theme system started out in [Scribe](https://github.com/GeorgeKiritsis/Scribe).
+
+### How the engine remembers
+
+Every net keeps a list of its own changes, so its value at any moment is a binary search away. There are no snapshots and nothing is run again: rewinding a circuit of 10,000 gates takes well under a millisecond. "Why" walks the same record: from a change to the part that made it, to those of its inputs that decided it, to the changes that gave *them* their values. It explains the moment a wire took its value, so a latch is answered with the pulse that set it, however long ago that was. The last million changes are kept.
 
 ## Releases
 
