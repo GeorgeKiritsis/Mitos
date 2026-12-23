@@ -1,7 +1,7 @@
 // Command registry (from Scribe): the menu bar, the command palette and the global shortcuts all
 // read from here, so a command's title, shortcut and enabled state are defined exactly once.
 
-import { isMac } from "./core";
+import { isMac, keyName, typing } from "./core";
 
 export type CommandGroup = "File" | "Edit" | "View" | "Simulate" | "Help";
 
@@ -76,7 +76,7 @@ const normalize = (keys: string) => {
 function comboOf(e: KeyboardEvent): string | null {
   // Every global shortcut uses ⌘ (or Ctrl) on a Mac and Ctrl elsewhere, where the Windows key belongs to the system.
   if (!(isMac ? e.metaKey || e.ctrlKey : e.ctrlKey)) return null;
-  let key = e.key.toLowerCase();
+  let key = keyName(e);
   // ⌥ changes the character on a Mac (⌥N types ˜), so with ⌥ held go by the physical key.
   if (e.altKey && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3).toLowerCase();
   if (key === "+") key = "="; // ⌘+ and ⌘= both zoom in
@@ -94,6 +94,7 @@ export function installKeybindings() {
     if (!combo) return;
     for (const c of registry.values()) {
       if (!c.keys || c.passive || normalize(c.keys) !== combo) continue;
+      if (c.group === "Edit" && typing(e)) return; // undo, copy and the like belong to the text
       e.preventDefault();
       runCommand(c.id);
       return;

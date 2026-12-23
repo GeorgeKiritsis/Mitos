@@ -1,10 +1,12 @@
 // The panel beside the sheet, with three tabs: Parts is the library, Circuits the project's
-// circuit files, Properties the selected part's settings (from phase 3).
-import { $, changeListeners, current, setStatus, store, stored, svg } from "./core";
+// circuit files, Properties the selected part's settings
+// (properties.ts).
+import { $, changeListeners, current, store, stored, svg } from "./core";
+import { placeWithKeys, startPlacing } from "./editor";
 import { togglePane, sizes } from "./layout";
 import { GROUPS, PARTS } from "./parts";
 import { circuits, newCircuit, openCircuit } from "./project";
-import { symbol } from "./symbols";
+import { symbol } from "./shapes";
 
 export type Panel = "parts" | "circuits" | "properties";
 const PANELS: Panel[] = ["parts", "circuits", "properties"];
@@ -63,11 +65,14 @@ function renderParts() {
     const tray = document.createElement("div");
     tray.className = "tray";
     for (const part of parts) {
-      const tile = document.createElement("div");
+      const tile = document.createElement("button");
       tile.className = "part";
       tile.title = part.about;
       tile.innerHTML = symbol(part.id);
       tile.append(part.name);
+      // pressed: picked up, to be dragged or to follow the pointer; clicked by a key has no press
+      tile.onpointerdown = (e) => { if (e.button === 0) { e.preventDefault(); tile.releasePointerCapture(e.pointerId); startPlacing(part.id); } };
+      tile.onclick = (e) => { if (e.detail === 0) placeWithKeys(part.id); };
       tray.appendChild(tile);
     }
     list.appendChild(tray);
@@ -107,10 +112,6 @@ function renderCircuits() {
 
 for (const p of PANELS) $(`tab-${p}`).onclick = () => showPanel(p);
 $("side-new").onclick = newCircuit;
-// The library lists parts now; dropping them on the sheet comes with the editor.
-$("parts-list").addEventListener("dblclick", (e) => {
-  if ((e.target as HTMLElement).closest(".part")) setStatus("Placing parts comes with the circuit editor.");
-});
 
 changeListeners.push(renderCircuits);
 renderParts();

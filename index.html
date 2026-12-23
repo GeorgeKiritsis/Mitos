@@ -35,7 +35,7 @@
       <span class="crumb-sep" aria-hidden="true">/</span>
       <span id="circuit-name" class="crumb-file"></span>
       <span class="drag" data-tauri-drag-region></span>
-      <button id="btn-run" class="btn btn-primary" title="Running starts with the circuit editor, in the next version" disabled>Run</button>
+      <button id="btn-run" class="btn btn-primary">Run</button>
     </header>
 
     <main id="layout">
@@ -54,15 +54,15 @@
           <button id="side-new" class="btn side-action">New circuit</button>
         </div>
         <div id="properties-panel" class="side-panel" role="tabpanel" aria-labelledby="tab-properties" hidden>
-          <p class="side-empty">Select a part on the sheet to see and change its properties.</p>
         </div>
       </aside>
       <div class="splitter" data-split="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabindex="0"></div>
-      <section id="sheet" aria-label="Circuit sheet">
+      <section id="sheet" aria-label="Circuit sheet" tabindex="0">
         <canvas id="sheet-canvas"></canvas>
         <div id="sheet-empty" class="sheet-empty">
           <p>An empty circuit.</p>
-          <p>Scroll to pan, pinch or <kbd>⌘</kbd>-scroll to zoom, hold <kbd>Space</kbd> and drag to move around.</p>
+          <p>Drag parts here from the left, then drag from pin to pin to wire them.</p>
+          <p>Click a switch to flip it. Scroll to pan, pinch or <kbd>⌘</kbd>-scroll to zoom.</p>
         </div>
       </section>
     </main>
@@ -70,18 +70,19 @@
     <div class="splitter splitter-row" data-split="timeline" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0"></div>
     <section id="timeline" aria-label="Timeline">
       <div class="tl-strip">
-        <button id="tl-start" class="icon-btn" title="Back to the start" aria-label="Back to the start" disabled></button>
-        <button id="tl-back" class="icon-btn" title="Step back" aria-label="Step back" disabled></button>
-        <button id="tl-play" class="icon-btn" title="Play" aria-label="Play" disabled></button>
-        <button id="tl-step" class="icon-btn" title="Step forward" aria-label="Step forward" disabled></button>
+        <button id="tl-start" class="icon-btn" title="Reset" aria-label="Reset"></button>
+        <button id="tl-back" class="icon-btn" title="Stepping back comes with the timeline" aria-label="Step back" disabled></button>
+        <button id="tl-play" class="icon-btn" title="Run" aria-label="Run"></button>
+        <button id="tl-step" class="icon-btn" title="Step to the next change" aria-label="Step"></button>
         <output id="tl-time" class="tl-time"></output>
+        <select id="tl-speed" class="readout" title="How fast it runs, in gate delays a second" aria-label="Speed"></select>
         <span id="status" class="status" role="status" hidden><span id="status-text"></span></span>
         <span class="gap"></span>
         <span id="sb-cursor" class="readout"></span>
         <button id="sb-zoom" class="readout"></button>
       </div>
       <div class="tl-body">
-        <p class="tl-empty">Signals you probe show up here as waveforms. Every change is recorded, so you can drag back to any moment and ask why a wire has its value.</p>
+        <p class="tl-empty">Every change is recorded. Dragging back to an earlier moment, and waveforms, come next.</p>
       </div>
     </section>
   </div>

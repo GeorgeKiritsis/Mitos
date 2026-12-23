@@ -7,16 +7,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { appearance, allThemes, applyAppearance, updateAppearance } from "./appearance";
-import { redraw, resetView, zoomBy } from "./canvas";
+import { resetView, zoomBy } from "./canvas";
 import { allCommands, formatKeys, installKeybindings, register, runCommand } from "./commands";
 import { $, changeListeners, current, inTauri, isMac, root, svg } from "./core";
+import * as editor from "./editor";
 import { applySizes, sizes, togglePane } from "./layout";
 import { createMenubar, type MenuEntry } from "./menubar";
 import { closePalette, openPalette } from "./palette";
-import { circuitName, circuits, closeProject, newCircuit, openCircuit, openFolder, openProject, projectName, recentProjects, showWelcome } from "./project";
+import { circuitName, circuits, closeProject, newCircuit, openCircuit, flush, openFolder, openProject, projectName, recentProjects, reload, saveNow, showWelcome } from "./project";
 import { advancedParts, currentPanel, setAdvancedParts, showPanel } from "./sidebar";
+import { PARTS } from "./parts";
+import "./properties";
+import { reset, step, tick } from "./simulate";
 import "./statusbar";
-import "./timeline";
+import { toggleRun } from "./timeline";
 import { setupWelcome } from "./welcome";
 
 document.body.classList.toggle("mac", isMac);
@@ -24,12 +28,25 @@ applyAppearance();
 applySizes();
 
 const hasProject = () => root !== null;
+const hasCircuit = () => current !== null;
 
 // ---------- commands ----------
 register(
   { id: "file.open", title: "Open Project…", group: "File", keys: "Mod-o", run: openFolder },
   { id: "file.newCircuit", title: "New Circuit…", group: "File", keys: "Mod-n", enabled: hasProject, run: newCircuit },
+  { id: "file.save", title: "Save", group: "File", keys: "Mod-s", enabled: hasCircuit, run: saveNow },
+  { id: "file.reload", title: "Reload from Disk", group: "File", enabled: hasCircuit, run: reload },
   { id: "file.close", title: "Close Project", group: "File", keys: "Mod-Shift-w", enabled: hasProject, run: closeProject },
+
+  { id: "edit.undo", title: "Undo", group: "Edit", keys: "Mod-z", enabled: editor.canUndo, run: editor.undo },
+  { id: "edit.redo", title: "Redo", group: "Edit", keys: "Mod-Shift-z", enabled: editor.canRedo, run: editor.redo },
+  { id: "edit.cut", title: "Cut", group: "Edit", keys: "Mod-x", enabled: editor.hasSelection, run: editor.cut },
+  { id: "edit.copy", title: "Copy", group: "Edit", keys: "Mod-c", enabled: editor.hasSelection, run: editor.copy },
+  { id: "edit.paste", title: "Paste", group: "Edit", keys: "Mod-v", enabled: () => hasCircuit() && editor.canPaste(), run: editor.paste },
+  { id: "edit.duplicate", title: "Duplicate", group: "Edit", keys: "Mod-d", enabled: editor.hasSelection, run: editor.duplicate },
+  { id: "edit.rotate", title: "Turn", group: "Edit", enabled: () => editor.selectedParts().length > 0, run: editor.rotate },
+  { id: "edit.delete", title: "Delete", group: "Edit", enabled: editor.hasSelection, run: editor.removeSelected },
+  { id: "edit.selectAll", title: "Select All", group: "Edit", keys: "Mod-a", enabled: hasCircuit, run: editor.selectAll },
 
   { id: "view.palette", title: "Command Palette…", group: "View", keys: "Mod-Shift-p", run: showCommandPalette },
   { id: "view.quickOpen", title: "Go to Circuit…", group: "View", keys: "Mod-p", enabled: hasProject, run: showQuickOpen },
@@ -41,17 +58,23 @@ register(
   { id: "view.advancedParts", title: "Show Advanced Parts", group: "View", checked: () => advancedParts, run: () => setAdvancedParts(!advancedParts) },
   { id: "view.zoomIn", title: "Zoom In", group: "View", keys: "Mod-=", enabled: hasProject, run: () => zoomBy(1.25) },
   { id: "view.zoomOut", title: "Zoom Out", group: "View", keys: "Mod-minus", enabled: hasProject, run: () => zoomBy(1 / 1.25) },
+  { id: "view.fit", title: "Zoom to Fit", group: "View", keys: "Mod-9", enabled: hasCircuit, run: editor.fit },
   { id: "view.zoomReset", title: "Actual Size", group: "View", keys: "Mod-0", enabled: hasProject, run: resetView },
   { id: "theme.system", title: "Match the System", group: "View", hidden: true, checked: () => appearance.theme === "system", run: () => updateAppearance({ theme: "system" }) },
 
-  // These start working with the circuit editor: until then there is nothing to run.
-  { id: "sim.run", title: "Run", group: "Simulate", keys: "Mod-Enter", enabled: () => false, run: () => {} },
-  { id: "sim.step", title: "Step", group: "Simulate", keys: "Mod-'", enabled: () => false, run: () => {} },
-  { id: "sim.reset", title: "Reset", group: "Simulate", keys: "Mod-Shift-Enter", enabled: () => false, run: () => {} },
+  { id: "sim.run", title: "Run or Pause", group: "Simulate", keys: "Mod-Enter", enabled: hasCircuit, run: toggleRun },
+  { id: "sim.step", title: "Step to the Next Change", group: "Simulate", keys: "Mod-'", enabled: hasCircuit, run: step },
+  { id: "sim.tick", title: "Tick the Clock", group: "Simulate", keys: "Mod-t", enabled: hasCircuit, run: tick },
+  { id: "sim.reset", title: "Reset", group: "Simulate", keys: "Mod-Shift-Enter", enabled: hasCircuit, run: reset },
 
   { id: "help.shortcuts", title: "Keyboard Shortcuts", group: "Help", keys: "Mod-/", run: showShortcuts },
   { id: "help.about", title: "About Mitos", group: "Help", run: showAbout },
 );
+
+// Every part by name in the palette: "xor", Enter, click.
+for (const part of PARTS) {
+  register({ id: `part.${part.id}`, title: `Place ${part.name}`, group: "Edit", enabled: hasCircuit, run: () => editor.placeWithKeys(part.id) });
+}
 
 for (const theme of allThemes()) {
   register({
@@ -121,7 +144,11 @@ function themeEntries(): MenuEntry[] {
 createMenubar($("menubar"), [
   {
     title: "File",
-    entries: ["file.open", { title: "Open Recent", icon: MENU_ICON.recent, submenu: recentEntries }, "-", "file.newCircuit", "-", "file.close"],
+    entries: ["file.open", { title: "Open Recent", icon: MENU_ICON.recent, submenu: recentEntries }, "-", "file.newCircuit", "-", "file.save", "file.reload", "-", "file.close"],
+  },
+  {
+    title: "Edit",
+    entries: ["edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "-", "edit.rotate", "edit.delete", "-", "edit.selectAll"],
   },
   {
     title: "View",
@@ -129,11 +156,11 @@ createMenubar($("menubar"), [
       "view.palette", "view.quickOpen", "-",
       { title: "Panels", icon: MENU_ICON.panels, submenu: () => ["view.parts", "view.circuits", "view.properties"] },
       "view.sidebar", "view.timeline", "view.advancedParts", "-",
-      { title: "Zoom", icon: MENU_ICON.zoom, submenu: () => ["view.zoomIn", "view.zoomOut", "view.zoomReset"] },
+      { title: "Zoom", icon: MENU_ICON.zoom, submenu: () => ["view.zoomIn", "view.zoomOut", "view.fit", "view.zoomReset"] },
       { title: "Theme", icon: MENU_ICON.theme, submenu: themeEntries },
     ],
   },
-  { title: "Simulate", entries: ["sim.run", "sim.step", "sim.reset"] },
+  { title: "Simulate", entries: ["sim.run", "sim.tick", "sim.step", "-", "sim.reset"] },
   { title: "Help", entries: ["help.shortcuts", "-", "help.about"] },
 ]);
 
@@ -142,9 +169,9 @@ function renderTitle() {
   $("project-name").textContent = projectName();
   $("circuit-name").textContent = circuitName();
   document.title = root ? `${circuitName() || projectName()} · Mitos` : "Mitos";
-  $("sheet-empty").hidden = !current;
-  redraw();
 }
+const renderEmpty = () => { $("sheet-empty").hidden = !current || editor.sheet.parts.length + editor.sheet.wires.length > 0; };
+editor.editListeners.push(renderEmpty);
 changeListeners.push(renderTitle);
 
 // Shortcuts written into the page the Mac way read Ctrl elsewhere.
@@ -159,12 +186,23 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.defaultPrevented) closePalette();
 });
 
+// The sheet shows that it has the focus only to someone who gets around with Tab.
+window.addEventListener("keydown", (e) => { if (e.key === "Tab") document.body.classList.add("tabbing"); }, true);
+window.addEventListener("pointerdown", () => document.body.classList.remove("tabbing"), true);
+
 // The traffic lights disappear in fullscreen, so the top bar reclaims their space.
 if (inTauri) {
   const appWindow = getCurrentWindow();
   const syncFullscreen = async () => document.body.classList.toggle("fullscreen", await appWindow.isFullscreen());
   appWindow.onResized(syncFullscreen).catch(() => {});
   syncFullscreen().catch(() => {});
+  // closing waits for the last edit to be saved; if it can't be, a second try closes anyway
+  let warned = false;
+  appWindow.onCloseRequested(async (e) => {
+    if (warned || (await flush())) return;
+    warned = true;
+    e.preventDefault();
+  }).catch(() => {});
 }
 
 installKeybindings();

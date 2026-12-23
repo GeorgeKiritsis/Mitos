@@ -2,7 +2,7 @@
 // recent projects the welcome screen offers.
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { circuitPath, emptyCircuit, invalidName, parse, serialize, type CircuitFile } from "./circuit";
+import { circuitPath, emptyCircuit, invalidName, parse, serialize, type CircuitFile, type Sheet } from "./circuit";
 import { appEl, baseName, current, describeError, inTauri, notifyChange, root, setCurrent, setRoot, setStatus, store, stored, welcomeEl } from "./core";
 import { promptInput } from "./palette";
 
@@ -50,6 +50,7 @@ export async function openFolder() {
 
 export async function openProject(path: string) {
   try {
+    if (!(await flush())) return;
     const first = await invoke<string>("init_project", { root: path });
     setRoot(path);
     remember(path);
@@ -71,14 +72,17 @@ export async function refreshCircuits() {
 }
 
 export async function openCircuit(rel: string) {
-  if (!root) return;
+  if (!root || !(await flush())) return;
   try {
-    const result = parse(await invoke<string>("read_text", { root, rel }));
+    const text = await invoke<string>("read_text", { root, rel });
+    const result = parse(text);
     if ("error" in result) {
       setStatus(`${rel}: ${result.error}`, "err");
       return;
     }
     circuit = result.file;
+    onDisk = text;
+    unsaved = false;
     setCurrent(rel);
     store(LAST_KEY, { ...stored<Record<string, string>>(LAST_KEY, {}), [root]: rel });
     setStatus("");
@@ -87,6 +91,73 @@ export async function openCircuit(rel: string) {
     setStatus(describeError(e).message, "err");
   }
 }
+
+// ---------- saving ----------
+// Edits save themselves a moment after they are made. The file may also change under the app (a
+// git checkout, another editor): that is never overwritten without asking.
+/** The open file's contents as last read or written. */
+let onDisk = "";
+let unsaved = false;
+let timer = 0;
+let saving: Promise<boolean> = Promise.resolve(true);
+
+/** Takes an edited sheet and saves it soon. */
+export function sheetChanged(sheet: Sheet) {
+  if (!circuit) return;
+  circuit = { ...circuit, circuits: { ...circuit.circuits, main: sheet } };
+  unsaved = true;
+  clearTimeout(timer);
+  timer = window.setTimeout(flush, 400);
+}
+
+/** Saves what isn't saved yet. False if it couldn't, and the status line says why. */
+export function flush(replace = false): Promise<boolean> {
+  clearTimeout(timer);
+  return (saving = saving.then(() => write(replace)));
+}
+
+async function write(replace: boolean): Promise<boolean> {
+  if (!unsaved || !root || !current || !circuit) return true;
+  const [rel, text] = [current, serialize(circuit)];
+  try {
+    if (!replace) {
+      const there = await invoke<string>("read_text", { root, rel }).catch(() => onDisk); // deleted: write it again
+      if (there !== onDisk && there !== text) {
+        setStatus(`${rel} was changed by another program. File > Save keeps your version, File > Reload from Disk takes the other.`, "err");
+        return false;
+      }
+    }
+    unsaved = false;
+    await invoke("write_text", { root, rel, contents: text });
+    onDisk = text;
+    return true;
+  } catch (e) {
+    unsaved = true;
+    setStatus(`${rel} isn't saved: ${describeError(e).message}`, "err");
+    return false;
+  }
+}
+
+export async function saveNow() {
+  if (await flush(true)) setStatus(`Saved ${current}`, "ok");
+}
+
+export async function reload() {
+  if (!current) return;
+  clearTimeout(timer);
+  unsaved = false;
+  await openCircuit(current);
+}
+
+window.addEventListener("blur", () => { flush(); });
+window.addEventListener("focus", async () => {
+  if (!root || !current || unsaved) return;
+  const rel = current;
+  const there = await invoke<string>("read_text", { root, rel }).catch(() => onDisk);
+  if (there === onDisk || unsaved || current !== rel) return;
+  await reload();
+  setStatus(`${rel} changed on disk and was reloaded.`);
+});
 
 export function newCircuit() {
   if (!root) return;
@@ -108,7 +179,8 @@ export function newCircuit() {
   });
 }
 
-export function closeProject() {
+export async function closeProject() {
+  if (!(await flush())) return;
   setRoot(null);
   setCurrent(null);
   circuit = null;

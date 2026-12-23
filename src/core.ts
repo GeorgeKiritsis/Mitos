@@ -20,6 +20,13 @@ export const setCurrent = (value: string | null) => { current = value; };
 export const changeListeners: (() => void)[] = [];
 export const notifyChange = () => { for (const fn of changeListeners) fn(); };
 
+/** Whether a key press is meant for a text field. */
+export const typing = (e: Event) => (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]") != null;
+
+/** The key pressed, in lower case. On a Greek or other non-Latin layout, the Latin letter that is
+ *  printed on it, so shortcuts work there too. */
+export const keyName = (e: KeyboardEvent) => (/^[^\x00-\x7f]$/.test(e.key) && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key).toLowerCase();
+
 /** An error from the backend in words for the user. Commands that fail in a way the user can fix
  *  return `{code, message, hint}` as JSON (`user_error` in lib.rs); anything else is shown as is. */
 export function describeError(e: unknown): { code: string; message: string; hint: string; text: string } {

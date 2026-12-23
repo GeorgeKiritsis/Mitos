@@ -1,5 +1,5 @@
-// The circuit sheet: a Canvas2D view onto an endless grid, panned and zoomed. Parts and wires
-// are drawn on it from phase 3; for now it is the grid, the view and the pointer readout.
+// The circuit sheet: a Canvas2D view onto an endless grid, panned and zoomed. The editor draws
+// the circuit on it.
 //
 // World units: one grid step is GRID units, and parts snap to it. At zoom 1 a unit is a CSS px.
 import { appearanceListeners } from "./appearance";
@@ -22,6 +22,10 @@ export const view = { x: -40, y: -40, zoom: 1 };
 export let pointer: { x: number; y: number } | null = null;
 /** Run when the view or the pointer changes (the status bar shows both). */
 export const viewListeners: (() => void)[] = [];
+
+/** What is drawn over the grid, in world units. */
+let painter: ((ctx: CanvasRenderingContext2D) => void) | null = null;
+export const setPainter = (fn: typeof painter) => { painter = fn; };
 
 let colors = { dot: "", major: "" };
 let frame = 0;
@@ -48,6 +52,9 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   drawGrid(w, h);
+  const scale = view.zoom * dpr;
+  ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
+  painter?.(ctx);
 }
 
 function drawGrid(w: number, h: number) {
@@ -92,9 +99,26 @@ export function resetView() {
   notify();
 }
 
-function trackPointer(e: PointerEvent | WheelEvent) {
+/** Shows all of a box (world units), no larger than it is at zoom 1.5; the corner view if null. */
+export function fitView(box: [number, number, number, number] | null) {
+  if (!box || !host.clientWidth) return resetView();
+  const [x0, y0, x1, y1] = box;
+  const room = 40;
+  view.zoom = clamp(Math.min((host.clientWidth - 2 * room) / (x1 - x0), (host.clientHeight - 2 * room) / (y1 - y0)), MIN_ZOOM, 1.5);
+  view.x = (x0 + x1 - host.clientWidth / view.zoom) / 2;
+  view.y = (y0 + y1 - host.clientHeight / view.zoom) / 2;
+  redraw();
+  notify();
+}
+
+/** Where an event is, in world units. */
+export function worldAt(e: MouseEvent) {
   const box = host.getBoundingClientRect();
-  const w = toWorld(e.clientX - box.left, e.clientY - box.top);
+  return toWorld(e.clientX - box.left, e.clientY - box.top);
+}
+
+function trackPointer(e: PointerEvent | WheelEvent) {
+  const w = worldAt(e);
   const next = { x: Math.round(w.x / GRID), y: Math.round(w.y / GRID) };
   if (pointer?.x === next.x && pointer?.y === next.y) return;
   pointer = next;
