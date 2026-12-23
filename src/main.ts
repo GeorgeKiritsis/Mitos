@@ -3,6 +3,7 @@
 import "@fontsource-variable/commissioner/flar.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { appearance, allThemes, applyAppearance, updateAppearance } from "./appearance";
@@ -169,3 +170,4 @@ if (inTauri) {
 installKeybindings();
 setupWelcome();
 showWelcome(true);
+if (inTauri) invoke<string | null>("startup_folder").then((path) => { if (path) return openProject(path); }).catch(() => {});

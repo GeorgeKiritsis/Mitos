@@ -101,12 +101,19 @@ fn init_project(root: String) -> Result<String, String> {
     Ok(rel)
 }
 
+/// The folder named on the command line (`mitos path/to/project`), opened at start.
+#[tauri::command]
+fn startup_folder() -> Option<String> {
+    let path = PathBuf::from(std::env::args_os().nth(1)?).canonicalize().ok()?;
+    path.is_dir().then(|| path.to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![list_circuits, read_text, write_text, init_project])
+        .invoke_handler(tauri::generate_handler![list_circuits, read_text, write_text, init_project, startup_folder])
         .run(tauri::generate_context!())
         .expect("error while running Mitos");
 }
