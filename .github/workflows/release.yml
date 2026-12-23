@@ -1,0 +1,161 @@
+name: Release
+
+# Pushing a tag like v0.2.0 builds the installers on each system and drafts a GitHub release with
+# them. The notes come from that version's section of CHANGELOG.md.
+#
+# Run it by hand (Actions > Release > Run workflow) to build one platform again for a tag that
+# already has a release, e.g. when GitHub had no macOS runner free: the files are added to that
+# release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to build, e.g. v1.3.0"
+        required: true
+      platform:
+        description: "Which build"
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-15-intel, ubuntu-22.04, windows-latest, all]
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  # The platforms to build: all of them for a pushed tag, the chosen one for a manual run.
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          CHOSEN: ${{ inputs.platform || 'all' }}
+        run: |
+          # macOS builds one universal app (both slices) on either an Apple silicon or an Intel runner
+          mac='{"platform":"macos-15","mac":true,"args":"--target universal-apple-darwin"}'
+          intel='{"platform":"macos-15-intel","mac":true,"args":"--target universal-apple-darwin"}'
+          linux='{"platform":"ubuntu-22.04","mac":false,"args":""}'
+          windows='{"platform":"windows-latest","mac":false,"args":""}'
+          case "$CHOSEN" in
+            all) list="[$mac,$linux,$windows]" ;;
+            macos-15) list="[$mac]" ;;
+            macos-15-intel) list="[$intel]" ;;
+            ubuntu-22.04) list="[$linux]" ;;
+            windows-latest) list="[$windows]" ;;
+            *) echo "::error::Unknown platform $CHOSEN"; exit 1 ;;
+          esac
+          echo "include=$list" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: platforms
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.platforms.outputs.include) }}
+    runs-on: ${{ matrix.platform }}
+    # a runner that never comes, or a hang, fails the job instead of holding the release
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev libdbus-1-dev pkg-config
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.mac && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - run: npm ci
+
+      # Signed and notarized by Apple when the six APPLE_* secrets are set (a Developer ID
+      # certificate as base64 .p12, its password, the identity, the Apple ID with an app-specific
+      # password, and the team). Without them the app is built as before, and macOS asks the user
+      # to confirm it the first time.
+      - name: Apple signing
+        if: matrix.mac
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::notice::No APPLE_CERTIFICATE secret: the macOS app is not signed with a Developer ID or notarized."
+            exit 0
+          fi
+          missing=""
+          for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::APPLE_CERTIFICATE is set but these secrets are missing:$missing"
+            exit 1
+          fi
+          # a pasted base64 certificate often carries line breaks
+          cert=$(printf %s "$APPLE_CERTIFICATE" | tr -d '\n\r ')
+          echo "::add-mask::$cert"
+          {
+            echo "APPLE_CERTIFICATE=$cert"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            echo "APPLE_ID=$APPLE_ID"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+          } >> "$GITHUB_ENV"
+          echo "::notice::Signing with $APPLE_SIGNING_IDENTITY and notarizing with Apple."
+
+      - name: Notes from the changelog
+        id: notes
+        shell: bash
+        run: |
+          version="${TAG#v}"
+          {
+            echo "body<<NOTES"
+            awk -v v="$version" '$0 ~ "^## "v"([ (]|$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md
+            echo "NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # an existing release for the tag (a manual rerun) gets the files added
+          tagName: ${{ env.TAG }}
+          releaseName: Mitos ${{ env.TAG }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
+          prerelease: ${{ contains(env.TAG, '-') }}
+          args: ${{ matrix.args }}
+
+      # When signed, check that macOS accepts the app the way a downloaded copy is checked.
+      - name: Check the macOS signature
+        if: matrix.mac && env.APPLE_SIGNING_IDENTITY != ''
+        run: |
+          app=target/universal-apple-darwin/release/bundle/macos/Mitos.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type exec --verbose=2 "$app"
+          xcrun stapler validate "$app"
