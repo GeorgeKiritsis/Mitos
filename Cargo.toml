@@ -9,3 +9,7 @@ codegen-units = 1
 opt-level = "s"
 strip = true
 panic = "abort"
+
+# ...except the engine, where speed is what counts.
+[profile.release.package.mitos-core]
+opt-level = 3
