@@ -337,3 +337,25 @@ fn the_inputs_in_an_answer_are_enough_for_it() {
     }
     assert!(left_out > 400, "answers should leave inputs out, or the test shows nothing: {left_out}");
 }
+
+#[test]
+fn changing_inputs_at_rest_does_not_bring_the_clock_closer() {
+    let mut n = Netlist::new();
+    let (a, b, c) = (n.net(1).unwrap(), n.net(1).unwrap(), n.net(1).unwrap());
+    let input = n.add(Kind::Input { start: LOW }, &[], a).unwrap();
+    n.add(Kind::Not, &[a], b).unwrap();
+    n.add(Kind::Clock { half_period: 5 }, &[], c).unwrap();
+    let mut sim = Sim::new(n);
+    for i in 0..40 {
+        let v = if i % 2 == 0 { HIGH } else { LOW };
+        sim.set_input(input, v);
+        assert_eq!(sim.rest(), Settle::Settled);
+        assert_eq!(sim.value(b), v.not());
+        assert_eq!(sim.value(c), LOW);
+    }
+    let paused = sim.now();
+    sim.run_until(paused + 4);
+    assert_eq!(sim.value(c), LOW);
+    sim.run_until(paused + 5);
+    assert_eq!(sim.value(c), HIGH);
+}

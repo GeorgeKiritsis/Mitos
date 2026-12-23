@@ -122,6 +122,11 @@ impl Sim {
         self.values[net.0 as usize]
     }
 
+    /// Every net's value now, in the order the nets were made.
+    pub fn values(&self) -> &[Value] {
+        &self.values
+    }
+
     /// The net's value at an earlier moment, or None if it is forgotten or still to come.
     pub fn value_at(&self, net: NetId, time: Time) -> Option<Value> {
         if time > self.now { None } else { self.history.value_at(net, time) }
@@ -180,7 +185,23 @@ impl Sim {
         }
     }
 
-    fn next_time(&self) -> Option<Time> {
+    /// Like `settle`, but with the clocks stopped meanwhile: each toggles later by as long as this
+    /// took. For a paused simulation, where changing an input shouldn't bring the next tick closer.
+    pub fn rest(&mut self) -> Settle {
+        let start = self.now;
+        let clocks = std::mem::take(&mut self.clocks);
+        let is_clock = |part: PartId| clocks.iter().any(|&(id, _)| id == part);
+        let (ticks, due): (Vec<_>, Vec<_>) = std::mem::take(&mut self.due).into_iter().partition(|Reverse(d)| is_clock(d.part));
+        self.due = due.into();
+        let end = self.settle();
+        let passed = self.now - start;
+        self.due.extend(ticks.into_iter().map(|Reverse(d)| Reverse(Due { time: d.time + passed, ..d })));
+        self.clocks = clocks.into_iter().map(|(id, toggle)| (id, toggle + passed)).collect();
+        end
+    }
+
+    /// The next moment when something is due to change.
+    pub fn next_time(&self) -> Option<Time> {
         self.due.peek().map(|Reverse(d)| d.time)
     }
 

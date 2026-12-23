@@ -66,6 +66,11 @@ impl Value {
         Some(v)
     }
 
+    /// The two bit planes, as in the table above: `one`, `unk`.
+    pub fn raw(self) -> (u64, u64) {
+        (self.one, self.unk)
+    }
+
     pub fn width(self) -> u8 {
         self.width
     }
