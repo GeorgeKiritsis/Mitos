@@ -1,15 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1c1c1a"/>
-      <stop offset="1" stop-color="#0b0b0a"/>
-    </linearGradient>
-  </defs>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
-  <rect x="64.5" y="64.5" width="895" height="895" rx="199.5" fill="none" stroke="#3d3b38" stroke-width="3"/>
-  <!-- the thread: a digital pulse train, followed back to its skein -->
-  <path d="M836 600 H716 V400 H556 V600 H396 V400 H300"
-        fill="none" stroke="#d4a556" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="244" cy="400" r="84" fill="#d4a556"/>
-  <path d="M190 372 q54 -30 108 0 M184 420 q60 -28 120 0" fill="none" stroke="#111110" stroke-width="16" stroke-linecap="round"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#0d2328"/>
+  <rect x="66" y="66" width="892" height="892" rx="198" fill="none" stroke="#36626c" stroke-width="4"/>
+  <!-- a turn of the meander: a pulse on a wire, and the thread into the labyrinth -->
+  <path d="M250 774 V310 q0 -46 46 -46 H728 q46 0 46 46 V650 q0 46 -46 46 H456 q-46 0 -46 -46 V470 q0 -46 46 -46 H596"
+        fill="none" stroke="#ff5a4a" stroke-width="68" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="604" cy="424" r="66" fill="#f0c95b"/>
 </svg>
