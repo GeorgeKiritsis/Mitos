@@ -5,122 +5,85 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mitos</title>
   <!-- light or dark before the first paint; appearance.ts applies the full theme moments later -->
-  <script>try { if (localStorage.getItem("mitos.themeBase") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
+  <script>try { const base = localStorage.getItem("mitos.themeBase"); if (base === "light" || (!base && !matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.dataset.theme = "light"; } catch {}</script>
 </head>
 <body>
   <section id="welcome" hidden>
+    <canvas id="walls" aria-hidden="true"></canvas>
+    <canvas id="thread" aria-hidden="true"></canvas>
     <div class="welcome-drag" data-tauri-drag-region></div>
-    <div class="welcome-panel">
-      <h1 class="wordmark">Mitos</h1>
-      <p class="tagline">A logic simulator that remembers. Rewind any signal, and ask why.</p>
-      <div class="welcome-actions">
-        <button id="welcome-open" class="btn btn-primary btn-lg">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.25a1 1 0 011-1h3l1.5 1.5H13a1 1 0 011 1v6.5a1 1 0 01-1 1H3a1 1 0 01-1-1v-8z"/></svg>
-          Open project
-        </button>
-        <button id="welcome-new" class="btn btn-outline btn-lg" title="Pick or create an empty folder: it starts with one circuit, main">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg>
-          New project
-        </button>
-      </div>
+    <div id="room">
+      <h1><span id="wordmark">Mitos</span></h1>
+      <p class="tagline">Build a logic circuit, run it, rewind it.<br />Point at a wire and ask why.</p>
+      <button id="welcome-open" class="btn btn-primary btn-lg">Open a folder <kbd id="open-keys"></kbd></button>
+      <p class="hint">An empty folder becomes a new project.</p>
       <p id="welcome-error" class="welcome-error" role="alert" hidden></p>
-      <section id="recent" class="welcome-section" hidden>
-        <h2>Recent projects</h2>
-        <ul id="recent-list" class="welcome-list"></ul>
+      <section id="recent" hidden>
+        <h2>Recent</h2>
+        <ul id="recent-list"></ul>
       </section>
-      <section class="welcome-section">
-        <h2>Shortcuts</h2>
-        <ul id="shortcut-list" class="welcome-list shortcuts"></ul>
-      </section>
-      <p class="welcome-version">Version <span id="app-version"></span> <span aria-hidden="true">·</span> © 2026 Georgios Kiritsis</p>
+      <p class="myth">Move around the labyrinth: the thread always finds the way back. For a wire, it leads to the inputs that decided it.</p>
+      <p class="version">Version <span id="app-version"></span></p>
     </div>
-    <div id="stage" class="welcome-stage"></div>
   </section>
 
   <div id="app" hidden>
-    <header id="titlebar" data-tauri-drag-region>
-      <span class="tb-drag" data-tauri-drag-region></span>
-      <button id="btn-open" class="crumb-project" title="Open another project">
-        <span id="project-name"></span>
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>
-      </button>
+    <header id="topbar" data-tauri-drag-region>
+      <nav id="menubar" aria-label="Application menu"></nav>
+      <span class="drag" data-tauri-drag-region></span>
+      <button id="btn-open" class="crumb" title="Open another project"><span id="project-name"></span></button>
       <span class="crumb-sep" aria-hidden="true">/</span>
       <span id="circuit-name" class="crumb-file"></span>
-      <span class="tb-drag" data-tauri-drag-region></span>
-    </header>
-    <header id="toolbar">
-      <nav id="menubar" aria-label="Application menu"></nav>
-      <span class="tb-spacer"></span>
-      <button id="btn-run" class="btn btn-primary" title="The simulator comes in the next version" disabled>
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4a.6.6 0 00.9.5l8.4-5.2a.6.6 0 000-1L5.4 2.3a.6.6 0 00-.9.5z"/></svg>
-        Run
-      </button>
+      <span class="drag" data-tauri-drag-region></span>
+      <button id="btn-run" class="btn btn-primary" title="Running starts with the circuit editor, in the next version" disabled>Run</button>
     </header>
 
     <main id="layout">
       <aside id="sidebar">
-        <nav class="side-rail" role="tablist" aria-orientation="vertical" aria-label="Panels">
-          <button id="tab-parts" role="tab" aria-selected="true" aria-controls="parts-panel" title="Parts" aria-label="Parts"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h4.5a4.5 4.5 0 010 9H3z"/><path d="M12 8h2.5M1 5.5h2M1 10.5h2"/></svg></button>
-          <button id="tab-circuits" role="tab" aria-selected="false" aria-controls="circuits-panel" title="Circuits" aria-label="Circuits"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.5"/><path d="M5 6h2.5v4H10M8.75 8H11"/></svg></button>
-          <button id="tab-properties" role="tab" aria-selected="false" aria-controls="properties-panel" title="Properties" aria-label="Properties"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 5h5.5M12 5h1.5M2.5 11h1.5M8 11h5.5"/><circle cx="10" cy="5" r="1.75"/><circle cx="6" cy="11" r="1.75"/></svg></button>
-        </nav>
-        <div class="side-body">
-          <div class="side-head">
-            <h2 id="side-name">Parts</h2>
-            <span class="side-actions">
-              <button id="side-new" class="icon-btn" title="New circuit" aria-label="New circuit" hidden><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg></button>
-            </span>
-          </div>
-          <div id="parts-panel" class="side-panel" role="tabpanel">
-            <input id="parts-filter" type="text" placeholder="Find a part" aria-label="Find a part" spellcheck="false" autocomplete="off" />
-            <div id="parts-list"></div>
-          </div>
-          <div id="circuits-panel" class="side-panel" role="tabpanel" hidden>
-            <div id="circuits-list" class="list"></div>
-          </div>
-          <div id="properties-panel" class="side-panel" role="tabpanel" hidden>
-            <p class="side-empty">Select a part on the sheet to see and change its properties.</p>
-          </div>
+        <div class="side-tabs" role="tablist" aria-label="Panels">
+          <button id="tab-parts" role="tab" aria-selected="true" aria-controls="parts-panel">Parts</button>
+          <button id="tab-circuits" role="tab" aria-selected="false" aria-controls="circuits-panel">Circuits</button>
+          <button id="tab-properties" role="tab" aria-selected="false" aria-controls="properties-panel">Properties</button>
+        </div>
+        <div id="parts-panel" class="side-panel" role="tabpanel" aria-labelledby="tab-parts">
+          <input id="parts-filter" type="text" placeholder="Find a part" aria-label="Find a part" spellcheck="false" autocomplete="off" />
+          <div id="parts-list"></div>
+        </div>
+        <div id="circuits-panel" class="side-panel" role="tabpanel" aria-labelledby="tab-circuits" hidden>
+          <div id="circuits-list" class="list"></div>
+          <button id="side-new" class="btn side-action">New circuit</button>
+        </div>
+        <div id="properties-panel" class="side-panel" role="tabpanel" aria-labelledby="tab-properties" hidden>
+          <p class="side-empty">Select a part on the sheet to see and change its properties.</p>
         </div>
       </aside>
-      <div class="splitter" data-split="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
-
-      <section id="main">
-        <div id="sheet">
-          <canvas id="sheet-canvas"></canvas>
-          <div id="sheet-empty" class="sheet-empty">
-            <p>An empty circuit.</p>
-            <p>Scroll to pan, pinch or <kbd>⌘</kbd>-scroll to zoom, hold <kbd>Space</kbd> and drag to move around.</p>
-          </div>
+      <div class="splitter" data-split="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabindex="0"></div>
+      <section id="sheet" aria-label="Circuit sheet">
+        <canvas id="sheet-canvas"></canvas>
+        <div id="sheet-empty" class="sheet-empty">
+          <p>An empty circuit.</p>
+          <p>Scroll to pan, pinch or <kbd>⌘</kbd>-scroll to zoom, hold <kbd>Space</kbd> and drag to move around.</p>
         </div>
-        <div class="splitter splitter-row" data-split="timeline" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0"></div>
-        <section id="timeline" aria-label="Timeline">
-          <div class="tl-head">
-            <span class="tl-transport">
-              <button id="tl-start" class="icon-btn" title="Back to the start" aria-label="Back to the start" disabled></button>
-              <button id="tl-back" class="icon-btn" title="Step back" aria-label="Step back" disabled></button>
-              <button id="tl-play" class="icon-btn" title="Play" aria-label="Play" disabled></button>
-              <button id="tl-step" class="icon-btn" title="Step forward" aria-label="Step forward" disabled></button>
-            </span>
-            <span id="tl-time" class="tl-time"></span>
-            <span class="tl-title">Timeline</span>
-          </div>
-          <div class="tl-body">
-            <p class="tl-empty">Signals you probe show up here as waveforms. Every change is recorded, so you can drag back to any moment and ask why a wire has its value.</p>
-          </div>
-        </section>
       </section>
     </main>
 
-    <footer id="statusbar">
-      <span id="status" class="status sb-item" hidden><span class="status-mark"></span><span id="status-text"></span></span>
-      <span id="sb-sim" class="sb-item" title="The simulator">Stopped</span>
-      <span id="sb-time" class="sb-item"></span>
-      <span class="sb-gap"></span>
-      <span id="sb-cursor" class="sb-item"></span>
-      <button id="sb-zoom" class="sb-item"></button>
-      <span id="sb-circuit" class="sb-item"></span>
-    </footer>
+    <div class="splitter splitter-row" data-split="timeline" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0"></div>
+    <section id="timeline" aria-label="Timeline">
+      <div class="tl-strip">
+        <button id="tl-start" class="icon-btn" title="Back to the start" aria-label="Back to the start" disabled></button>
+        <button id="tl-back" class="icon-btn" title="Step back" aria-label="Step back" disabled></button>
+        <button id="tl-play" class="icon-btn" title="Play" aria-label="Play" disabled></button>
+        <button id="tl-step" class="icon-btn" title="Step forward" aria-label="Step forward" disabled></button>
+        <output id="tl-time" class="tl-time"></output>
+        <span id="status" class="status" role="status" hidden><span id="status-text"></span></span>
+        <span class="gap"></span>
+        <span id="sb-cursor" class="readout"></span>
+        <button id="sb-zoom" class="readout"></button>
+      </div>
+      <div class="tl-body">
+        <p class="tl-empty">Signals you probe show up here as waveforms. Every change is recorded, so you can drag back to any moment and ask why a wire has its value.</p>
+      </div>
+    </section>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

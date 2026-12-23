@@ -1,12 +1,13 @@
-// The sidebar: an icon rail, and beside it one panel at a time. Parts is the library, Circuits the
-// project's circuit files, Properties the selected part's settings (from phase 3).
+// The panel beside the sheet, with three tabs: Parts is the library, Circuits the project's
+// circuit files, Properties the selected part's settings (from phase 3).
 import { $, changeListeners, current, setStatus, store, stored, svg } from "./core";
 import { togglePane, sizes } from "./layout";
 import { GROUPS, PARTS } from "./parts";
 import { circuits, newCircuit, openCircuit } from "./project";
+import { symbol } from "./symbols";
 
 export type Panel = "parts" | "circuits" | "properties";
-const TITLES: Record<Panel, string> = { parts: "Parts", circuits: "Circuits", properties: "Properties" };
+const PANELS: Panel[] = ["parts", "circuits", "properties"];
 const PANEL_KEY = "mitos.panel";
 const ADVANCED_KEY = "mitos.advancedParts";
 
@@ -18,12 +19,10 @@ export function showPanel(which: Panel, focus = true) {
   panel = which;
   store(PANEL_KEY, which);
   if (sizes.hideSidebar) togglePane("sidebar", true);
-  for (const p of Object.keys(TITLES) as Panel[]) {
+  for (const p of PANELS) {
     $(`${p}-panel`).hidden = p !== which;
     $(`tab-${p}`).setAttribute("aria-selected", String(p === which));
   }
-  $("side-name").textContent = TITLES[which];
-  $("side-new").hidden = which !== "circuits";
   if (focus && which === "parts") $<HTMLInputElement>("parts-filter").focus();
 }
 
@@ -61,14 +60,17 @@ function renderParts() {
     };
     list.appendChild(head);
     if (!open) continue;
+    const tray = document.createElement("div");
+    tray.className = "tray";
     for (const part of parts) {
-      const row = document.createElement("div");
-      row.className = "part";
-      row.title = part.about;
-      row.innerHTML = `<span class="part-glyph" data-kind="${part.id}" aria-hidden="true"></span>`;
-      row.append(part.name);
-      list.appendChild(row);
+      const tile = document.createElement("div");
+      tile.className = "part";
+      tile.title = part.about;
+      tile.innerHTML = symbol(part.id);
+      tile.append(part.name);
+      tray.appendChild(tile);
     }
+    list.appendChild(tray);
   }
   if (!shown) {
     const empty = document.createElement("p");
@@ -87,15 +89,12 @@ $("parts-filter").addEventListener("keydown", (e) => {
 });
 
 // ---------- circuits ----------
-const CIRCUIT_ICON = svg('<rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.5"/><path d="M5 6h2.5v4H10M8.75 8H11"/>', 14);
-
 function renderCircuits() {
   const list = $("circuits-list");
   list.replaceChildren();
   for (const rel of circuits) {
     const row = document.createElement("button");
     row.className = "item" + (rel === current ? " active" : "");
-    row.innerHTML = `<span class="item-icon">${CIRCUIT_ICON}</span>`;
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = rel.replace(/\.mitos$/i, "");
@@ -106,7 +105,7 @@ function renderCircuits() {
   }
 }
 
-for (const p of Object.keys(TITLES) as Panel[]) $(`tab-${p}`).onclick = () => showPanel(p);
+for (const p of PANELS) $(`tab-${p}`).onclick = () => showPanel(p);
 $("side-new").onclick = newCircuit;
 // The library lists parts now; dropping them on the sheet comes with the editor.
 $("parts-list").addEventListener("dblclick", (e) => {

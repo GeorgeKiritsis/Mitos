@@ -1,21 +1,21 @@
-// Resizable, hideable panes: the sidebar at the left, the timeline along the bottom of the sheet.
-import { $, clamp, layoutEl, store, stored } from "./core";
+// Resizable, hideable panes: the parts beside the sheet, the timeline across the bottom of the
+// window. A hidden timeline keeps its strip of controls.
+import { appEl, clamp, layoutEl, store, stored } from "./core";
 
 const KEY = "mitos.layout";
-/** The sidebar's panel in px (beside the rail), the timeline's height in px. */
-export const sizes = { sidebar: 232, timeline: 180, hideSidebar: false, hideTimeline: false, ...stored(KEY, {}) };
+/** The sidebar's width and the timeline's height, in px. */
+export const sizes = { sidebar: 268, timeline: 190, hideSidebar: false, hideTimeline: false, ...stored(KEY, {}) };
 
-/** Width of the icon rail at the left edge of the sidebar; `sizes.sidebar` is the panel beside it. */
-const RAIL = 41;
+const sidebarFits = (w: number) => clamp(w, 180, Math.min(440, layoutEl.clientWidth - 320));
+const timelineFits = (h: number) => clamp(h, 96, appEl.clientHeight - 240);
 /** Run after a pane changes size, so the canvas can fit its new box. */
 export const resizeListeners: (() => void)[] = [];
 
 export function applySizes() {
   layoutEl.style.setProperty("--sidebar-w", `${sizes.sidebar}px`);
   layoutEl.classList.toggle("no-sidebar", sizes.hideSidebar);
-  const main = $("main");
-  main.style.setProperty("--timeline-h", `${sizes.timeline}px`);
-  main.classList.toggle("no-timeline", sizes.hideTimeline);
+  appEl.style.setProperty("--timeline-h", `${sizes.timeline}px`);
+  appEl.classList.toggle("no-timeline", sizes.hideTimeline);
   for (const fn of resizeListeners) fn();
 }
 
@@ -29,13 +29,8 @@ export function togglePane(which: "sidebar" | "timeline", show?: boolean) {
 }
 
 function resize(which: string, e: { clientX: number; clientY: number }) {
-  if (which === "sidebar") {
-    const x = e.clientX - layoutEl.getBoundingClientRect().left;
-    sizes.sidebar = clamp(x - RAIL, 168, Math.min(420, layoutEl.clientWidth - RAIL - 320));
-  } else {
-    const box = $("main").getBoundingClientRect();
-    sizes.timeline = clamp(box.bottom - e.clientY, 96, box.height - 160);
-  }
+  if (which === "sidebar") sizes.sidebar = sidebarFits(e.clientX - layoutEl.getBoundingClientRect().left);
+  else sizes.timeline = timelineFits(appEl.getBoundingClientRect().bottom - e.clientY);
   applySizes();
 }
 
@@ -62,8 +57,8 @@ for (const handle of document.querySelectorAll<HTMLElement>(".splitter")) {
     const step = { ArrowLeft: -16, ArrowRight: 16, ArrowUp: -16, ArrowDown: 16 }[e.key];
     if (!step) return;
     e.preventDefault();
-    if (which === "sidebar") sizes.sidebar = clamp(sizes.sidebar + step, 168, 420);
-    else sizes.timeline = clamp(sizes.timeline - step, 96, $("main").clientHeight - 160);
+    if (which === "sidebar") sizes.sidebar = sidebarFits(sizes.sidebar + step);
+    else sizes.timeline = timelineFits(sizes.timeline - step);
     applySizes();
     commit();
   });

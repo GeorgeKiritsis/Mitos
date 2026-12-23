@@ -1,16 +1,17 @@
-// The welcome screen: open or start a project, recent projects, shortcuts, and beside them a
-// small circuit that shows what Mitos is for. The circuit draws itself, its inputs switch on,
-// the values run through to the output, and then the "why" thread follows the output back to
-// the inputs that decided it, passing over the one that didn't.
-import { formatKeys, getCommand } from "./commands";
-import { $, baseName, isMac, svg } from "./core";
+// The welcome screen: a labyrinth around the room where projects are opened. Wherever the pointer
+// goes, the thread finds the one way back from there to the room, which is what Mitos does for a
+// wire. With no pointer about it wanders by itself; with Reduce Motion it moves only when asked.
+import { appearanceListeners } from "./appearance";
+import { formatKeys } from "./commands";
+import { $, baseName, svg } from "./core";
+import { build, random, walls, wayTo, type Labyrinth } from "./labyrinth";
 import { forgetRecent, openProject, recentProjects } from "./project";
 
-const FOLDER = svg('<path d="M2 4.25a1 1 0 011-1h3l1.5 1.5H13a1 1 0 011 1v6.5a1 1 0 01-1 1H3a1 1 0 01-1-1v-8z"/>', 14);
 const CLOSE = svg('<path d="M4 4l8 8M12 4l-8 8"/>', 12);
+const RECENT_SHOWN = 5;
 
 export function renderRecent() {
-  const paths = recentProjects();
+  const paths = recentProjects().slice(0, RECENT_SHOWN);
   const list = $("recent-list");
   $("recent").hidden = !paths.length;
   list.replaceChildren();
@@ -19,7 +20,6 @@ export function renderRecent() {
     const open = document.createElement("button");
     open.className = "recent-open";
     open.title = path;
-    open.innerHTML = FOLDER;
     const name = document.createElement("span");
     name.className = "recent-name";
     name.textContent = baseName(path);
@@ -42,191 +42,192 @@ export function renderRecent() {
   }
 }
 
-const SHORTCUTS = ["file.open", "file.newCircuit", "view.palette", "view.timeline"];
+// ---------- the labyrinth ----------
+const CELL = 34;
+const SEED = 7;
+/** How long the pointer must be away before the thread wanders, and how long it rests, in ms. */
+const IDLE = 2500;
+const REST = 2600;
 
-export function renderShortcuts() {
-  const list = $("shortcut-list");
-  list.replaceChildren();
-  for (const id of SHORTCUTS) {
-    const c = getCommand(id);
-    if (!c?.keys) continue;
-    const li = document.createElement("li");
-    li.textContent = c.title;
-    const keys = document.createElement("span");
-    keys.className = "shortcut-keys";
-    keys.textContent = formatKeys(c.keys);
-    li.appendChild(keys);
-    list.appendChild(li);
-  }
-  // the "why" query is a click, not a command
-  const li = document.createElement("li");
-  li.textContent = "Ask why a wire has its value";
-  const keys = document.createElement("span");
-  keys.className = "shortcut-keys";
-  keys.textContent = isMac ? "⌥-click" : "Alt+click";
-  li.appendChild(keys);
-  list.appendChild(li);
-}
-
-// ---------- the demo circuit ----------
-// A, B and C feed (A AND B) OR C. With A = B = 1 and C = 0 the output is 1 because of the AND
-// alone, so the thread runs back through it to A and B and never touches C.
-const STAGE = `
-<svg class="demo" viewBox="0 0 520 290" role="img" aria-label="A small circuit: A and B into an AND gate, its output and C into an OR gate, lighting an LED. A thread traces back from the LED through the OR and AND gates to A and B.">
-  <g class="wires">
-    <path id="w-a" class="wire" d="M62 70 H140 V85 H200"/>
-    <path id="w-b" class="wire" d="M62 130 H140 V115 H200"/>
-    <path id="w-c" class="wire" d="M62 220 H300 V175 H338"/>
-    <path id="w-and" class="wire" d="M260 100 H300 V145 H338"/>
-    <path id="w-or" class="wire" d="M400 160 H456"/>
-  </g>
-  <g class="threads">
-    <path id="t-or" class="thread" d="M400 160 H456"/>
-    <path id="t-and" class="thread" d="M260 100 H300 V145 H338"/>
-    <path id="t-a" class="thread" d="M62 70 H140 V85 H200"/>
-    <path id="t-b" class="thread" d="M62 130 H140 V115 H200"/>
-  </g>
-  <path id="g-and" class="gate" d="M200 70 H230 A30 30 0 0 1 230 130 H200 Z"/>
-  <path id="g-or" class="gate" d="M330 130 Q350 160 330 190 Q378 190 400 160 Q378 130 330 130 Z"/>
-  <g class="pins">
-    <g id="p-a" class="pin"><rect x="38" y="58" width="24" height="24" rx="4"/><text x="50" y="75">0</text></g>
-    <g id="p-b" class="pin"><rect x="38" y="118" width="24" height="24" rx="4"/><text x="50" y="135">0</text></g>
-    <g id="p-c" class="pin"><rect x="38" y="208" width="24" height="24" rx="4"/><text x="50" y="225">0</text></g>
-    <text class="label" x="22" y="75">A</text>
-    <text class="label" x="22" y="135">B</text>
-    <text class="label" x="22" y="225">C</text>
-  </g>
-  <circle id="led" class="led" cx="470" cy="160" r="13"/>
-  <text class="label" x="470" y="194">OUT</text>
-  <g id="ask" class="callout"><text x="470" y="128">Why is OUT 1?</text></g>
-  <g id="aside" class="callout aside"><text x="150" y="252">C doesn’t matter: the AND is already 1</text></g>
-</svg>
-<p id="why-crumbs" class="why-crumbs">
-  <span>OUT = 1</span><i>←</i><span>OR, its input from AND is 1</span><i>←</i><span>AND, A = 1 and B = 1</span>
-</p>`;
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((done, fail) => {
-    const id = setTimeout(done, ms);
-    signal.addEventListener("abort", () => { clearTimeout(id); fail(signal.reason); }, { once: true });
-  });
-
-const el = (id: string) => document.getElementById(id) as unknown as SVGElement;
-const length = (id: string) => (document.getElementById(id) as unknown as SVGPathElement).getTotalLength();
-
-function setValue(ids: string[], v: "0" | "1" | null) {
-  for (const id of ids) {
-    const node = el(id);
-    if (v === null) node.removeAttribute("data-v");
-    else node.setAttribute("data-v", v);
-    const text = node.querySelector("text");
-    if (text) text.textContent = v ?? "0";
-  }
-}
-
-/** Draws a path from start to end (or end to start, as the thread does) over `ms`. */
-function draw(id: string, ms: number, backwards = false) {
-  const len = length(id);
-  const node = el(id);
-  node.style.strokeDasharray = `${len} ${len}`;
-  return node.animate({ strokeDashoffset: [backwards ? -len : len, 0] }, { duration: ms, easing: "cubic-bezier(.45,0,.25,1)", fill: "forwards" }).finished;
-}
-
-function hideThreads() {
-  for (const id of ["t-or", "t-and", "t-a", "t-b"]) {
-    const node = el(id);
-    node.getAnimations().forEach((a) => a.cancel());
-    const len = length(id);
-    node.style.strokeDasharray = `${len} ${len}`;
-    node.style.strokeDashoffset = String(len);
-  }
-}
-
-const VALUES = { one: ["p-a", "w-a", "p-b", "w-b"], zero: ["p-c", "w-c"] };
-
-function reset() {
-  const stage = $("stage");
-  stage.classList.remove("asked", "explained");
-  stage.getAnimations({ subtree: true }).forEach((a) => a.cancel());
-  setValue([...VALUES.one, ...VALUES.zero, "w-and", "w-or", "led"], null);
-  for (const id of ["g-and", "g-or", "p-a", "p-b"]) el(id).classList.remove("why");
-  hideThreads();
-}
-
-/** The end state, for Reduce Motion: everything shown at once. */
-function still() {
-  reset();
-  setValue(VALUES.one, "1");
-  setValue(VALUES.zero, "0");
-  setValue(["w-and", "w-or", "led"], "1");
-  for (const id of ["t-or", "t-and", "t-a", "t-b"]) el(id).style.strokeDashoffset = "0";
-  for (const id of ["g-and", "g-or", "p-a", "p-b"]) el(id).classList.add("why");
-  $("stage").classList.add("asked", "explained");
-}
-
-async function play(signal: AbortSignal) {
-  const stage = $("stage");
-  for (;;) {
-    reset();
-    stage.classList.remove("faded");
-    await Promise.all(["w-a", "w-b", "w-c", "w-and", "w-or", "g-and", "g-or"].map((id, i) =>
-      sleep(i * 90, signal).then(() => draw(id, 700))));
-    await sleep(400, signal);
-    setValue(VALUES.one, "1");
-    setValue(VALUES.zero, "0");
-    await sleep(450, signal);
-    setValue(["w-and"], "1");
-    await sleep(450, signal);
-    setValue(["w-or", "led"], "1");
-    await sleep(1000, signal);
-    stage.classList.add("asked");
-    await sleep(700, signal);
-    await draw("t-or", 420, true);
-    el("g-or").classList.add("why");
-    await sleep(160, signal);
-    await draw("t-and", 620, true);
-    el("g-and").classList.add("why");
-    await sleep(160, signal);
-    await Promise.all([draw("t-a", 600, true), draw("t-b", 600, true)]);
-    el("p-a").classList.add("why");
-    el("p-b").classList.add("why");
-    stage.classList.add("explained");
-    await sleep(4200, signal);
-    stage.classList.add("faded");
-    await sleep(700, signal);
-  }
-}
-
-let running: AbortController | null = null;
+const host = $("welcome");
+const room = $("room");
+const wallCanvas = $<HTMLCanvasElement>("walls");
+const threadCanvas = $<HTMLCanvasElement>("thread");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-function start() {
-  stop();
-  if (reduceMotion.matches) return still();
-  running = new AbortController();
-  play(running.signal).catch(() => { /* stopped */ });
+let maze: Labyrinth | null = null;
+/** Where the labyrinth's corner is on the screen, in px. */
+let origin = { x: 0, y: 0 };
+/** The thread as laid out now, from the door outwards, and the way it is heading for. */
+let thread: number[] = [];
+let goal: number[] = [];
+let frame = 0;
+let wanderAt = 0;
+let resting = 0;
+const wander = random(3);
+
+/** The canvas over the whole window, empty, in px. */
+function fit(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const dpr = window.devicePixelRatio || 1;
+  const [w, h] = [Math.round(host.clientWidth * dpr), Math.round(host.clientHeight * dpr)];
+  // giving a canvas a size also clears it, but allocates it anew: only when it changed
+  if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  return ctx;
 }
 
-function stop() {
-  running?.abort();
-  running = null;
+const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** Builds the labyrinth around the room, whose size follows from what is in it. */
+function layOut() {
+  const [w, h] = [host.clientWidth, host.clientHeight];
+  if (!w || !h) return;
+  room.style.height = "";
+  const cellsW = Math.min(13, Math.floor((w - 2 * CELL) / CELL));
+  room.style.width = `${cellsW * CELL}px`;
+  const cellsH = Math.min(Math.ceil(room.scrollHeight / CELL), Math.floor((h - 2 * CELL) / CELL));
+  room.style.height = `${cellsH * CELL}px`;
+  const left = Math.round((w - cellsW * CELL) / 2);
+  const top = Math.round((h - cellsH * CELL) / 2);
+  room.style.left = `${left}px`;
+  room.style.top = `${top}px`;
+  // cells out from the room to the window's edges, each at least half in view, so that the
+  // thread never leaves the window
+  const [before, above] = [Math.round(left / CELL), Math.round(top / CELL)];
+  origin = { x: left - before * CELL, y: top - above * CELL };
+  maze = build(cellsW + 2 * before, cellsH + 2 * above, { x: before, y: above, w: cellsW, h: cellsH }, above + 1, SEED);
+  drawWalls();
+  goal = wayTo(maze, somewhere());
+  thread = reduceMotion.matches ? goal : [maze.door];
+  wanderAt = performance.now() + REST;
+  wake();
+}
+
+function drawWalls() {
+  if (!maze) return;
+  const ctx = fit(wallCanvas);
+  ctx.strokeStyle = color("--border-hi");
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of walls(maze)) {
+    ctx.moveTo(origin.x + x1 * CELL, origin.y + y1 * CELL);
+    ctx.lineTo(origin.x + x2 * CELL, origin.y + y2 * CELL);
+  }
+  ctx.stroke();
+}
+
+function drawThread() {
+  if (!maze) return;
+  const ctx = fit(threadCanvas);
+  const { cols } = maze;
+  const at = (cell: number) => ({ x: origin.x + ((cell % cols) + 0.5) * CELL, y: origin.y + (Math.floor(cell / cols) + 0.5) * CELL });
+  const door = at(maze.door);
+  // it starts at the name, inside the room
+  const name = $("wordmark").getBoundingClientRect();
+  const start = { x: name.right + 16, y: door.y };
+  const points = [start, ...thread.map(at)];
+  ctx.strokeStyle = ctx.fillStyle = color("--why");
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  for (let i = 1; i < points.length - 1; i++) ctx.arcTo(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, CELL * 0.26);
+  const end = points[points.length - 1];
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 6, 0, 7);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(end.x, end.y, 5, 0, 7);
+  ctx.fillStyle = color("--bg");
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+}
+
+/** A cell some way off, on the screen, for the thread to go to by itself. */
+function somewhere(): number {
+  const m = maze!;
+  for (let tries = 0; tries < 200; tries++) {
+    const x = 1 + Math.floor(wander() * (m.cols - 2));
+    const y = 1 + Math.floor(wander() * (m.rows - 2));
+    const cell = y * m.cols + x;
+    if (m.back[cell] === -1) continue;
+    const length = wayTo(m, cell).length;
+    if (length > 25 && length < 140) return cell;
+  }
+  return m.door;
+}
+
+const same = () => thread.length === goal.length && thread[thread.length - 1] === goal[goal.length - 1];
+
+/** One frame: the thread winds back to where the ways part, then runs out along the new one. */
+function advance(now: number) {
+  frame = 0;
+  if (!maze || host.hidden || document.hidden) return;
+  if (same()) {
+    if (reduceMotion.matches) return;
+    if (now < wanderAt) {
+      // at rest nothing is drawn: sleep until it is time to wander
+      clearTimeout(resting);
+      resting = window.setTimeout(wake, wanderAt - now + 10);
+      return;
+    }
+    goal = wayTo(maze, somewhere());
+  }
+  let shared = 0;
+  while (shared < thread.length && thread[shared] === goal[shared]) shared++;
+  const left = thread.length - shared + goal.length - shared;
+  // far to go: faster, so that any way takes about as long
+  let steps = Math.max(1, Math.round(left * 0.09));
+  for (; steps > 0 && thread.length > shared; steps--) thread.pop();
+  for (; steps > 0 && thread.length < goal.length; steps--) thread.push(goal[thread.length]);
+  if (same()) wanderAt = Math.max(wanderAt, now + REST);
+  drawThread();
+  wake();
+}
+
+function wake() {
+  if (!frame) frame = requestAnimationFrame(advance);
+}
+
+function follow(e: PointerEvent) {
+  if (!maze || host.hidden) return;
+  const x = Math.floor((e.clientX - origin.x) / CELL);
+  const y = Math.floor((e.clientY - origin.y) / CELL);
+  const cell = y * maze.cols + x;
+  wanderAt = performance.now() + IDLE;
+  if (x < 0 || y < 0 || x >= maze.cols || y >= maze.rows) return;
+  if (maze.back[cell] === -1 && cell !== maze.door) return; // in the room
+  goal = wayTo(maze, cell);
+  if (reduceMotion.matches) {
+    thread = goal;
+    drawThread();
+  }
+  wake();
 }
 
 export function setupWelcome() {
-  $("stage").innerHTML = STAGE;
   $("app-version").textContent = __APP_VERSION__;
-  renderRecent();
-  renderShortcuts();
+  $("open-keys").textContent = formatKeys("Mod-o");
+  window.addEventListener("pointermove", follow);
+  window.addEventListener("resize", () => { if (!host.hidden) layOut(); });
   window.addEventListener("mitos:welcome", () => {
     renderRecent();
-    start();
+    layOut();
+    drawThread();
   });
-  window.addEventListener("mitos:app", stop);
-  reduceMotion.addEventListener("change", () => { if (running || reduceMotion.matches) start(); });
-  // nothing runs while the window is in the background
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) stop();
-    else if (!$("welcome").hidden) start();
+  document.addEventListener("visibilitychange", wake);
+  // an error or a removed project changes how much room the room needs
+  new MutationObserver(() => { if (!host.hidden) layOut(); }).observe(room, { childList: true, subtree: true, characterData: true, attributeFilter: ["hidden"] });
+  appearanceListeners.push(() => {
+    drawWalls();
+    drawThread();
   });
-  start();
+  // the name is as wide as its font says, once that has loaded
+  document.fonts.ready.then(() => { if (!host.hidden) { layOut(); drawThread(); } });
 }

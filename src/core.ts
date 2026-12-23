@@ -39,7 +39,7 @@ export type StatusKind = "" | "busy" | "ok" | "err";
 export function setStatus(msg: string, kind: StatusKind = "") {
   const el = $("status");
   $("status-text").textContent = msg;
-  el.className = "status sb-item " + kind;
+  el.className = "status " + kind;
   el.hidden = !msg;
 }
 

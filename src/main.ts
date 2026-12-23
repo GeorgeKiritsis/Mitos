@@ -1,7 +1,7 @@
 // Entry point: registers the commands, builds the menus and wires the page together. Nothing
 // imports this module.
-import "@fontsource-variable/albert-sans";
-import "@fontsource/playfair-display/700.css";
+import "@fontsource-variable/commissioner/flar.css";
+import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
@@ -43,7 +43,7 @@ register(
   { id: "view.zoomReset", title: "Actual Size", group: "View", keys: "Mod-0", enabled: hasProject, run: resetView },
   { id: "theme.system", title: "Match the System", group: "View", hidden: true, checked: () => appearance.theme === "system", run: () => updateAppearance({ theme: "system" }) },
 
-  // The engine arrives in phase 2: the commands are here so the menu shows where they will be.
+  // These start working with the circuit editor: until then there is nothing to run.
   { id: "sim.run", title: "Run", group: "Simulate", keys: "Mod-Enter", enabled: () => false, run: () => {} },
   { id: "sim.step", title: "Step", group: "Simulate", keys: "Mod-'", enabled: () => false, run: () => {} },
   { id: "sim.reset", title: "Reset", group: "Simulate", keys: "Mod-Shift-Enter", enabled: () => false, run: () => {} },
@@ -97,10 +97,6 @@ async function showAbout() {
 // ---------- menus ----------
 const menuIcon = (body: string) => svg(body, 14);
 const MENU_ICON = {
-  file: menuIcon('<path d="M4 1.75h5.25l3.25 3.25v8.75a.5.5 0 01-.5.5H4a.5.5 0 01-.5-.5V2.25a.5.5 0 01.5-.5z"/><path d="M9.25 1.75V5h3.25"/>'),
-  view: menuIcon('<rect x="2" y="2.75" width="12" height="10.5" rx="1.5"/><path d="M6 2.75v10.5"/>'),
-  sim: menuIcon('<path d="M1.75 10.5h2.5V5.5h3v5h3v-5h2.5"/>'),
-  help: menuIcon('<circle cx="8" cy="8" r="6"/><path d="M6.4 6.3a1.7 1.7 0 113 1.1c-.6.6-1.4.9-1.4 1.85M8 11.5v.01"/>'),
   recent: menuIcon('<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>'),
   panels: menuIcon('<rect x="2" y="2.75" width="12" height="10.5" rx="1.5"/><path d="M2 10h12"/>'),
   theme: menuIcon('<circle cx="8" cy="8" r="5.75"/><path d="M8 2.25v11.5a5.75 5.75 0 000-11.5z" fill="currentColor"/>'),
@@ -124,12 +120,10 @@ function themeEntries(): MenuEntry[] {
 createMenubar($("menubar"), [
   {
     title: "File",
-    icon: MENU_ICON.file,
     entries: ["file.open", { title: "Open Recent", icon: MENU_ICON.recent, submenu: recentEntries }, "-", "file.newCircuit", "-", "file.close"],
   },
   {
     title: "View",
-    icon: MENU_ICON.view,
     entries: [
       "view.palette", "view.quickOpen", "-",
       { title: "Panels", icon: MENU_ICON.panels, submenu: () => ["view.parts", "view.circuits", "view.properties"] },
@@ -138,8 +132,8 @@ createMenubar($("menubar"), [
       { title: "Theme", icon: MENU_ICON.theme, submenu: themeEntries },
     ],
   },
-  { title: "Simulate", icon: MENU_ICON.sim, entries: ["sim.run", "sim.step", "sim.reset"] },
-  { title: "Help", icon: MENU_ICON.help, entries: ["help.shortcuts", "-", "help.about"] },
+  { title: "Simulate", entries: ["sim.run", "sim.step", "sim.reset"] },
+  { title: "Help", entries: ["help.shortcuts", "-", "help.about"] },
 ]);
 
 // ---------- title bar ----------
@@ -159,13 +153,12 @@ $("btn-open").title = `Open another project (${formatKeys("Mod-o")})`;
 
 $("btn-open").onclick = openFolder;
 $("welcome-open").onclick = openFolder;
-$("welcome-new").onclick = openFolder;
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.defaultPrevented) closePalette();
 });
 
-// The traffic lights disappear in fullscreen, so the title bar reclaims their space.
+// The traffic lights disappear in fullscreen, so the top bar reclaims their space.
 if (inTauri) {
   const appWindow = getCurrentWindow();
   const syncFullscreen = async () => document.body.classList.toggle("fullscreen", await appWindow.isFullscreen());

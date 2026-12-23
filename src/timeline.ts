@@ -1,6 +1,6 @@
-// The timeline along the bottom of the sheet: transport controls, the time readout and the
-// waveforms of probed signals. The engine records every change from phase 2 and the scrubber
-// moves through that record in phase 4; until then the panel says what it will hold.
+// The timeline across the bottom of the window: transport controls, the time readout and the
+// waveforms of probed signals. The engine records every change; the scrubber moves through that
+// record from phase 4, and until then the panel says what it will hold.
 import { $, svg } from "./core";
 
 export const ICONS = {
@@ -15,7 +15,6 @@ export let time = 0;
 
 export function renderTime() {
   $("tl-time").textContent = `t = ${time}`;
-  $("sb-time").textContent = `t = ${time}`;
 }
 
 $("tl-start").innerHTML = ICONS.toStart;
